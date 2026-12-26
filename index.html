@@ -80,11 +80,8 @@
             <p class="text-xs font-black uppercase tracking-widest text-neon">Registration payment · ₦1,000</p>
             <p class="mt-2 text-sm text-zinc-300">Bank: <strong>OPay</strong> · Account name: <strong>Pangzur Adams</strong></p>
             <p class="mt-1 text-lg font-black tracking-wider text-neon">9112383903</p>
-            <p class="mt-2 text-xs text-zinc-500">Transfer the entry fee, then attach a screenshot of your payment receipt below. Your registration remains pending until reviewed.</p>
+            <p class="mt-2 text-xs text-zinc-400">After submitting this form, WhatsApp will open with your registration details. Attach your payment receipt in that chat and send it to the tournament admin. Your place remains pending until payment is verified.</p>
           </div>
-          <label class="block text-sm font-semibold text-zinc-300 sm:col-span-2 lg:col-span-3">Payment receipt (image, max 5 MB)
-            <input class="field mt-2" name="receipt" type="file" accept="image/png,image/jpeg,image/webp" required />
-          </label>
           <div class="flex items-end sm:col-span-2 lg:col-span-3"><button id="registerBtn" class="btn btn-primary w-full sm:w-auto" type="submit">Submit registration <span>→</span></button><p class="ml-4 self-center text-xs text-zinc-500">Maximum 20 players. Group assignments and fixtures will be managed by the admin.</p></div>
         </form>
       </div>
@@ -125,9 +122,9 @@
       </div>
       <div id="playersTab" class="admin-tab glass rounded-2xl p-4 sm:p-6">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><h3 class="text-lg font-black">Registered players</h3><span id="adminPlayerCount" class="pill">0 players</span></div>
-        <p class="mb-4 text-sm text-zinc-400">Review payment receipts and approve or reject new registrations. Assign approved players to groups; each group can contain up to five players. Registration closes automatically at 20 players.</p>
+        <p class="mb-4 text-sm text-zinc-400">Verify each player's payment using the receipt they send to the tournament WhatsApp number, then approve or reject their registration here. Assign approved players to groups; each group can contain up to five players.</p>
         <div class="mb-4 flex flex-wrap gap-2"><button id="generateFixturesBtn" class="btn btn-primary text-sm">Generate Group Fixtures</button><span id="groupCapacityInfo" class="pill">Groups: 0/20 assigned</span></div>
-        <div class="table-wrap"><table><thead><tr><th>Name</th><th>In-game ID</th><th>Contact</th><th>Group</th><th>Payment</th><th>Receipt</th><th>Registered</th><th>Action</th></tr></thead><tbody id="adminPlayersBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>In-game ID</th><th>Contact</th><th>Group</th><th>Payment</th><th>Registered</th><th>Action</th></tr></thead><tbody id="adminPlayersBody"></tbody></table></div>
       </div>
       <div id="groupsTab" class="admin-tab hidden glass rounded-2xl p-4 sm:p-6">
         <h3 class="text-lg font-black">Add / update group-stage result</h3><p class="mb-5 mt-1 text-sm text-zinc-500">A saved result is used to calculate the standings. Saving the same player pairing updates its result.</p>
@@ -147,7 +144,7 @@
       <div class="mt-6 rounded-2xl border border-rose-500/40 bg-rose-950/20 p-4 sm:p-6">
         <p class="text-xs font-black uppercase tracking-widest text-rose-300">Danger zone</p>
         <h3 class="mt-2 text-lg font-black text-rose-100">Reset tournament data</h3>
-        <p class="mt-2 max-w-3xl text-sm leading-6 text-rose-100/70">Permanently clears all registered players, group assignments, group fixtures and scores, and knockout fixtures and scores from the connected Firebase database. This cannot be undone. Payment receipt image files stored separately in Firebase Storage are not deleted by this reset.</p>
+        <p class="mt-2 max-w-3xl text-sm leading-6 text-rose-100/70">Permanently clears all registered players, group assignments, group fixtures and scores, and knockout fixtures and scores from the connected Firebase database. This cannot be undone. Payment receipt images sent through WhatsApp are not stored in Firebase by this website.</p>
         <button id="resetTournamentBtn" class="btn btn-danger mt-4 text-sm" type="button">Reset IAMBOT CUP data</button>
       </div>
       <div class="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-100/80"><strong>Security note:</strong> the passcode gate in this standalone demo is only a front-end convenience. It cannot protect Firebase writes from someone inspecting the page. Before using real player/contact data, enable Firebase Authentication, restrictive Realtime Database Rules and Firebase Storage Rules (or move admin writes behind a trusted backend). Do not treat the browser passcode as secure access control.</div>
@@ -168,7 +165,6 @@
   <!-- Firebase compat SDKs make this file easy to host as a static GitHub Pages site. -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script>
     /******************************************************************
      * SETUP
@@ -231,7 +227,6 @@
       try {
         firebase.initializeApp(firebaseConfig);
         state.db = firebase.database();
-        state.storage = firebase.storage();
         state.db.ref('.info/connected').on('value', snap => {
           state.connected = !!snap.val();
           if (!state.connected) console.info('Firebase Realtime Database is disconnected.');
@@ -313,10 +308,9 @@
       $('adminPlayersBody').innerHTML = players.length ? players.map(p => {
         const groupOptions = '<option value="">Unassigned</option>' + GROUPS.map(g => `<option value="${g}" ${p.group===g?'selected':''} ${groupCounts[g]>=GROUP_CAPACITY && p.group!==g?'disabled':''}>Group ${g} (${groupCounts[g]}/5)</option>`).join('');
         const status = p.paymentStatus || 'Legacy / unreviewed';
-        const receipt = p.receiptUrl ? `<a class="text-neon underline" href="${escapeHtml(p.receiptUrl)}" target="_blank" rel="noopener">View</a>` : '—';
         const review = p.paymentStatus === 'Pending' ? `<button class="btn btn-primary text-xs" data-review-player="${escapeHtml(p.id)}" data-status="Approved">Approve</button> <button class="btn btn-danger text-xs" data-review-player="${escapeHtml(p.id)}" data-status="Rejected">Reject</button>` : '';
-        return `<tr><td class="font-bold">${escapeHtml(p.name)}</td><td>${escapeHtml(p.gameId)}</td><td>${escapeHtml(p.contact)}</td><td><select class="field min-w-32" data-player-group="${escapeHtml(p.id)}">${groupOptions}</select></td><td class="text-xs">${escapeHtml(status)}</td><td>${receipt}</td><td class="text-xs text-zinc-500">${p.createdAt ? escapeHtml(new Date(p.createdAt).toLocaleDateString()) : '—'}</td><td>${review} <button class="btn btn-danger text-xs" data-delete-player="${escapeHtml(p.id)}">Delete</button></td></tr>`;
-      }).join('') : '<tr><td colspan="8" class="text-center text-zinc-500">No players registered.</td></tr>';
+        return `<tr><td class="font-bold">${escapeHtml(p.name)}</td><td>${escapeHtml(p.gameId)}</td><td>${escapeHtml(p.contact)}</td><td><select class="field min-w-32" data-player-group="${escapeHtml(p.id)}">${groupOptions}</select></td><td class="text-xs">${escapeHtml(status)}</td><td class="text-xs text-zinc-500">${p.createdAt ? escapeHtml(new Date(p.createdAt).toLocaleDateString()) : '—'}</td><td>${review} <button class="btn btn-danger text-xs" data-delete-player="${escapeHtml(p.id)}">Delete</button></td></tr>`;
+      }).join('') : '<tr><td colspan="7" class="text-center text-zinc-500">No players registered.</td></tr>';
       const options = players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${escapeHtml(p.gameId)}${p.group?` · Group ${p.group}`:''}</option>`).join('');
       ['groupP1','groupP2'].forEach(id => { const old = $(id).value; $(id).innerHTML = '<option value="">Select player…</option>'+options; if (players.some(p=>p.id===old)) $(id).value=old; });
       renderGroupMatches(); renderKnockoutEditor(); renderFixtures();
@@ -392,28 +386,20 @@
 
     $('registrationForm').addEventListener('submit', async e => {
       e.preventDefault();
-      if (!state.db || !state.storage) return toast('Firebase Database and Storage must both be enabled.', true);
+      if (!state.db) return toast('Firebase Realtime Database is not connected. Please try again shortly.', true);
       const form = new FormData(e.currentTarget);
-      const file = form.get('receipt');
       const player = { name:String(form.get('name')).trim(), gameId:String(form.get('gameId')).trim(), contact:String(form.get('contact')).trim(), createdAt:Date.now(), paymentStatus:'Pending', registrationYear:2027 };
-      if (!player.name || !player.gameId || !player.contact || !file || !file.size) return toast('Complete all fields and attach your payment receipt.', true);
-      if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5*1024*1024) return toast('Receipt must be PNG, JPG or WEBP and no larger than 5 MB.', true);
+      if (!player.name || !player.gameId || !player.contact) return toast('Please complete all registration fields.', true);
       if (allPlayers().length >= MAX_PLAYERS) return toast('Registration is full. The tournament is limited to 20 players.', true);
       if (allPlayers().some(p => (p.gameId||'').toLowerCase() === player.gameId.toLowerCase())) return toast('That in-game ID is already registered.', true);
-      const btn = $('registerBtn'); btn.disabled=true; btn.textContent='Uploading receipt…';
+      const btn = $('registerBtn'); btn.disabled=true; btn.textContent='Submitting registration…';
       try {
-        const playerRef = state.db.ref('players').push();
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-80);
-        const receiptRef = state.storage.ref('paymentReceipts/2027/'+playerRef.key+'/'+Date.now()+'_'+safeName);
-        const upload = await receiptRef.put(file, {contentType:file.type});
-        player.receiptUrl = await upload.ref.getDownloadURL();
-        player.receiptPath = upload.ref.fullPath;
-        await playerRef.set(player);
+        await state.db.ref('players').push().set(player);
         e.currentTarget.reset();
-        toast('Registration submitted. Your payment is pending admin verification.');
-        const subject = encodeURIComponent('New IAMBOT CUP 2027 registration');
-        const body = encodeURIComponent(`A new registration needs review.\nName: ${player.name}\nIn-game ID: ${player.gameId}\nContact: ${player.contact}\nPayment status: Pending\nReceipt: ${player.receiptUrl}`);
-        window.location.href = `mailto:iambotpangzur@gmail.com?subject=${subject}&body=${body}`;
+        toast('Registration saved. WhatsApp is opening so you can send your payment receipt.');
+        const message = `Hello, I have registered for IAMBOT CUP 2027.\n\nName: ${player.name}\nIn-game ID: ${player.gameId}\nContact: ${player.contact}\nPayment: ₦1,000 sent to OPay (9112383903), Pangzur Adams.\n\nI am attaching my payment receipt for verification.`;
+        const whatsappUrl = `https://wa.me/2349112382903?text=${encodeURIComponent(message)}`;
+        window.location.href = whatsappUrl;
       } catch (err) { handleFirebaseError(err); }
       finally { btn.disabled=false; btn.innerHTML='Submit registration <span>→</span>'; }
     });
