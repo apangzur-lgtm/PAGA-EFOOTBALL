@@ -144,6 +144,12 @@
         <h3 class="text-lg font-black">Knockout fixtures & scores</h3><p class="mb-5 mt-1 text-sm text-zinc-500">The top two players from each group qualify. Generate quarterfinals after every expected group pairing has a score; later-round winners advance automatically.</p><button id="generateKnockoutBtn" class="btn btn-primary mb-5 text-sm">Generate Quarterfinals from Standings</button>
         <div id="knockoutEditor" class="grid gap-4 lg:grid-cols-2"></div>
       </div>
+      <div class="mt-6 rounded-2xl border border-rose-500/40 bg-rose-950/20 p-4 sm:p-6">
+        <p class="text-xs font-black uppercase tracking-widest text-rose-300">Danger zone</p>
+        <h3 class="mt-2 text-lg font-black text-rose-100">Reset tournament data</h3>
+        <p class="mt-2 max-w-3xl text-sm leading-6 text-rose-100/70">Permanently clears all registered players, group assignments, group fixtures and scores, and knockout fixtures and scores from the connected Firebase database. This cannot be undone. Payment receipt image files stored separately in Firebase Storage are not deleted by this reset.</p>
+        <button id="resetTournamentBtn" class="btn btn-danger mt-4 text-sm" type="button">Reset IAMBOT CUP data</button>
+      </div>
       <div class="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-100/80"><strong>Security note:</strong> the passcode gate in this standalone demo is only a front-end convenience. It cannot protect Firebase writes from someone inspecting the page. Before using real player/contact data, enable Firebase Authentication, restrictive Realtime Database Rules and Firebase Storage Rules (or move admin writes behind a trusted backend). Do not treat the browser passcode as secure access control.</div>
     </section>
 
@@ -494,6 +500,28 @@
       const btn=e.target.closest('[data-delete-match]'); if(!btn||!state.admin||!state.db) return;
       if(!confirm('Delete this group result?')) return;
       try { await state.db.ref('groupMatches/'+btn.dataset.deleteMatch).remove(); toast('Group result deleted.'); } catch(err){handleFirebaseError(err);}
+    });
+    $('resetTournamentBtn').addEventListener('click', async () => {
+      if (!state.admin || !state.db) return toast('Log in as admin and make sure Firebase is connected.', true);
+      const firstConfirm = confirm('FINAL WARNING: This will permanently erase every player, group fixture/result, and knockout record for IAMBOT CUP from Firebase. It cannot be undone. Continue?');
+      if (!firstConfirm) return;
+      const confirmation = prompt('To confirm the complete reset, type exactly: RESET IAMBOT CUP');
+      if (confirmation !== 'RESET IAMBOT CUP') return toast('Reset cancelled. The tournament data was not changed.', true);
+      const button = $('resetTournamentBtn');
+      button.disabled = true; button.textContent = 'Resetting…';
+      try {
+        // One atomic root update clears only the three tournament data branches.
+        // Firebase Storage receipt images and unrelated database data are preserved.
+        await state.db.ref().update({ players: null, groupMatches: null, knockout: null });
+        state.players = {}; state.groupMatches = {}; state.knockout = {};
+        STAGES.forEach(stage => { state.knockout[stage.key] = { p1: '', p2: '', s1: '', s2: '' }; });
+        renderAll();
+        toast('Tournament reset complete. IAMBOT CUP is ready for new registrations.');
+      } catch (err) {
+        handleFirebaseError(err);
+      } finally {
+        button.disabled = false; button.textContent = 'Reset IAMBOT CUP data';
+      }
     });
     $('generateKnockoutBtn').addEventListener('click', async () => {
       if(!state.admin || !state.db) return;
